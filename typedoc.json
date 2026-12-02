@@ -1,9 +1,10 @@
 {
-  "tsconfig": "./tsconfig.json",
+  "tsconfig": "./tsconfig.build.json",
   "highlightLanguages": [
     "http"
   ],
   "includeVersion": true,
+  "excludeExternals": true,
   "sortEntryPoints": false,
   "sort": [
     "source-order"
@@ -20,6 +21,9 @@
   "sourceLinkExternal": true,
   "markdownLinkExternal": true,
   "externalSymbolLinkMappings": {
+    "@grafctory/core": {
+      "*": "https://grafctory.github.io/core/"
+    },
     "global": {
       "TypeError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/TypeError"
     }
