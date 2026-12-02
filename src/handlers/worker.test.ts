@@ -15,7 +15,7 @@
  */
 
 import { DELETE, GET, OK, POST, PUT, ServiceUnavailable } from "@grafctory/http";
-import express, { type ErrorRequestHandler } from "express";
+import express, { type ErrorRequestHandler, type Request } from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it, vi } from "vitest";
@@ -30,7 +30,7 @@ describe("worker()", () => {
 		response.status(ServiceUnavailable).json({ error: String(error) });
 	};
 
-	const serve = async (action: () => Promise<unknown>, request: RequestInit = {}) => {
+	const serve = async (action: (request: Request) => Promise<unknown>, init: RequestInit = {}, path = "/") => {
 
 		const server: Server = express()
 			.use(worker(action))
@@ -42,8 +42,8 @@ describe("worker()", () => {
 		try {
 
 			return await fetch(
-				`http://localhost:${(server.address() as AddressInfo).port}/`, // ;(cast) bound to a TCP port
-				request
+				`http://localhost:${(server.address() as AddressInfo).port}${path}`, // ;(cast) bound to a TCP port
+				init
 			);
 
 		} finally {
@@ -57,12 +57,24 @@ describe("worker()", () => {
 
 	describe("completed actions", () => {
 
-		it("acknowledges with an empty 200 OK", async () => {
+		it.each([GET, POST, PUT, DELETE])("runs the action on %s requests", async method => {
 
-			const response = await serve(async () => "discarded");
+			const action = vi.fn(async () => {});
+
+			const response = await serve(action, { method, body: method === GET ? undefined : "ignored" });
 
 			expect(response.status).toBe(OK);
-			expect(await response.text()).toBe("");
+			expect(action).toHaveBeenCalledOnce();
+
+		});
+
+		it("passes the triggering request to the action", async () => {
+
+			const action = vi.fn(async (_request: Request) => {});
+
+			await serve(action, { method: POST }, "/?full=true");
+
+			expect(action).toHaveBeenCalledWith(expect.objectContaining({ method: POST, query: { full: "true" } }));
 
 		});
 
@@ -75,18 +87,16 @@ describe("worker()", () => {
 				settled.value = true;
 			});
 
-			expect(settled.value).toBeTruthy();
+			expect(settled.value).toBe(true);
 
 		});
 
-		it.each([GET, POST, PUT, DELETE])("runs the action on %s requests", async method => {
+		it("acknowledges with an empty 200 OK", async () => {
 
-			const action = vi.fn(async () => {});
-
-			const response = await serve(action, { method, body: method === GET ? undefined : "ignored" });
+			const response = await serve(async () => "discarded");
 
 			expect(response.status).toBe(OK);
-			expect(action).toHaveBeenCalledOnce();
+			expect(await response.text()).toBe("");
 
 		});
 

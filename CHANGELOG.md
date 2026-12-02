@@ -10,6 +10,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.16.0](https://github.com/grafctory/gate/compare/v0.15.1...HEAD)
 
+### Changed
+
+- **Breaking**: `@grafctory/gate/worker`: `worker()` passes the request that triggered it to the action, which can read
+  the parameters of the call to qualify the run. Actions taking no argument keep working unchanged. Wrap an action
+  passed by reference with optional parameters of its own, as in `worker(async () => sync())`, since it would
+  otherwise receive the request in their place
+
 ## [0.15.1](https://github.com/grafctory/gate/compare/v0.15.0...v0.15.1) - 2026-11-27
 
 ### Changed

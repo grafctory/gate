@@ -260,6 +260,16 @@ The caller learns the outcome from the status code alone. A completed run is ack
 the error middleware of the application answers a failed one. The worker performs no authentication of its own, so
 access control is left to the surrounding routes, for instance to the IAM checks of the hosting platform.
 
+The action receives the request that triggered it. An operator starting the job by hand can qualify the run with the
+parameters of the call:
+
+```typescript
+worker(async request => sync({ full: request.query.full === "true" })) // POST /jobs/sync?full=true
+```
+
+Wrap an action that takes optional parameters of its own, as in `worker(async () => sync())`. Passed by reference, it
+would receive the request in place of its own arguments.
+
 # Support
 
 - Open an [issue](https://github.com/grafctory/gate/issues) to report a problem or to suggest a new feature
