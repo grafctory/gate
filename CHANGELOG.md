@@ -17,11 +17,19 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **Breaking**: `server()` is closed by default. A server created without a scope admits only bare retrieval and
-  refuses nested and collection templates with `422`. Route templates are held to the same scope as client templates.
-  Pass an explicit scope to widen it, with `Infinity` for unbounded nesting or pages
-- **Breaking**: The server scope takes `stats` in place of `plain`, and admits aggregates only when `stats` is `true`.
-  An omitted or zero `depth` or `limit` now closes nesting or collections rather than leaving them unbounded
+- **Breaking**: Upgrade `@grafctory/core` to `^0.15.0`, `@grafctory/blue` to `^0.17.0`, `@grafctory/http` to `^0.9.0`,
+  `@grafctory/keep` to `^0.17.0`, `@grafctory/qest` to `^0.16.0` and `@grafctory/tape` to `^0.14.0`; projects using
+  Core, Blue, HTTP, Keep, QEST or Tape alongside this package raise their own dependencies to the same ranges as well,
+  so that every package in the project shares a single copy of each upgraded package
+- **Breaking**: `server()` is closed by default. A server created without a scope admits only bare retrieval and refuses
+  nested and collection templates with `422`. Route templates are held to the same scope as client templates. The scope
+  takes `stats` in place of `plain`, and admits aggregates only when `stats` is `true`. An omitted or zero `depth` or
+  `limit` closes nesting or collections rather than leaving them unbounded. Pass an explicit scope to widen it, with
+  `Infinity` lifting the bound on nesting or on pages altogether for trusted callers
+- **Breaking**: `@grafctory/gate/driver` `driver()` validates request bodies with the Blue 0.17 rules for localised
+  text; shapes pass the content shape to `dictionary()` as its first argument, with `minLength` and `maxLength` moved
+  there, and validation reports name length violations of localised text by the `{length}` facet, where they used to
+  name the `{minLength}` or `{maxLength}` facets of the dictionary shape
 
 ## [0.17.0](https://github.com/grafctory/gate/compare/v0.16.0...v0.17.0) - 2026-12-03
 

@@ -451,7 +451,10 @@ describe("lookup()", () => {
 			const mock = resolving({ id: "x" });
 
 			await serve(
-				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { ...open, locale: ["fr", "es"] }).use(
+				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, {
+					...open,
+					locale: ["fr", "es"]
+				}).use(
 					lookup({ shape: Products })
 				),
 				"/products/",
@@ -479,7 +482,10 @@ describe("lookup()", () => {
 			const mock = resolving({ id: "x" });
 
 			await serve(
-				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { ...open, locale: ["it", "en"] }).use(
+				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, {
+					...open,
+					locale: ["it", "en"]
+				}).use(
 					lookup({ shape: Products })
 				),
 				"/products/"
