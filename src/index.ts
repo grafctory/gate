@@ -52,6 +52,9 @@ export type Server = {
 	 * `404`. Errors that no route handles are logged, and the client gets a bodiless response: the error status for
 	 * client errors, `500` otherwise, so that no internal detail of the failure ever reaches the client.
 	 *
+	 * When a `base` is set, responses served under any other host carry an `X-Robots-Tag: noindex` header. Search
+	 * engines then leave preview deployments, hosting platform addresses and alternate names out of their results.
+	 *
 	 * Once listening, the server runs until the `signal` is aborted or the process receives `SIGINT` or `SIGTERM`.
 	 *
 	 * Closing refuses new connections at once, and gives the requests in flight the `grace` period to complete.
@@ -101,6 +104,10 @@ export type ServerOpts = {
 	 * Resolution follows RFC 3986, as for the relative IRIs in queries and bodies: request paths are root-relative, so
 	 * the base contributes its scheme and authority, and any path it holds is replaced. With the base below, a request
 	 * for `/products/1` addresses `https://data.example.com/products/1`, whatever host the server itself runs on.
+	 *
+	 * The base also names the public address of the service. Responses served under any other host, such as preview
+	 * deployments, hosting platform addresses or alternate names, carry an `X-Robots-Tag: noindex` header. Search
+	 * engines then list the service under its canonical address alone, whatever other hosts reach it.
 	 *
 	 * ```typescript
 	 * server(store).listen({ base: "https://data.example.com/" })
@@ -171,7 +178,8 @@ export function server(store?: Store, scope?: StoreScope): Server & Express {
 		.set(StoreSetting, store)
 		.set(ScopeSetting, scope)
 
-		.use(tracing());
+		.use(tracing())
+		.use(robots());
 
 
 	return Object.assign(server, { listen });
@@ -333,6 +341,22 @@ function tracing(): RequestHandler {
 				duration: Date.now()-start
 			}
 		));
+
+		next();
+
+	};
+
+}
+
+function robots(): RequestHandler {
+
+	return (request, response, next) => {
+
+		const base: undefined | string = request.app.get(BaseSetting);
+
+		if ( base !== undefined && request.hostname.toLowerCase() !== new URL(base).hostname ) { // URL lowercases the base host
+			response.set("X-Robots-Tag", "noindex");
+		}
 
 		next();
 

@@ -17,8 +17,9 @@
 import { Forbidden, Found, InternalServerError, NotFound, OK, ServiceUnavailable } from "@grafctory/http";
 import type { Store, StoreScope } from "@grafctory/keep";
 import type { Request, Response } from "express";
-import { Server as HTTPServer } from "node:http";
+import { type IncomingMessage, request, Server as HTTPServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
+import { json } from "node:stream/consumers";
 import { describe, expect, it } from "vitest";
 import { BaseSetting, ScopeSetting, StoreSetting } from "./index.core.js";
 import { server, type ServerOpts } from "./index.js";
@@ -193,6 +194,76 @@ describe("server()", () => {
 
 			expect(await serving(echoing(), { base: "https://data.example.com/" }, base))
 				.toBe("https://data.example.com/");
+
+		});
+
+		describe("indexing", () => {
+
+			const canonical = "https://data.example.com/";
+
+			/**
+			 * Requests the root of an origin under a host name; `fetch()` would ignore a `Host` header.
+			 */
+			const get = (origin: URL, host: string) => new Promise<IncomingMessage>((resolve, reject) => request(origin, {
+				headers: { host }
+			}, resolve).on("error", reject).end());
+
+			const tag = (host: string) => (origin: URL) => get(origin, host).then(response => {
+				response.resume();
+				return response.headers["x-robots-tag"] ?? null;
+			});
+
+
+			it("should leave every host indexable by default", async () => {
+
+				expect(await serving(echoing(), {}, tag("data.example.org"))).toBeNull();
+
+			});
+
+			it("should leave the canonical host indexable", async () => {
+
+				expect(await serving(echoing(), { base: canonical }, tag("data.example.com"))).toBeNull();
+
+			});
+
+			it("should match the canonical host whatever its case", async () => {
+
+				expect(await serving(echoing(), { base: canonical }, tag("DATA.Example.com"))).toBeNull();
+
+			});
+
+			it.each([
+				["alternate names", "data.example.org"],
+				["preview names", "edge.data.example.com"],
+				["platform addresses", "main-server-abc123-ew.a.run.app"]
+			])("should keep %s out of search results", async (_, host) => {
+
+				expect(await serving(echoing(), { base: canonical }, tag(host))).toBe("noindex");
+
+			});
+
+			it("should keep unmatched requests on other hosts out of search results", async () => {
+
+				expect(await serving(server(), { base: canonical }, tag("data.example.org"))).toBe("noindex");
+
+			});
+
+			it("should keep failing requests on other hosts out of search results", async () => {
+
+				const app = server();
+
+				app.get("/", () => { throw new Error("failed"); });
+
+				expect(await serving(app, { base: canonical }, tag("data.example.org"))).toBe("noindex");
+
+			});
+
+			it("should still serve routes on other hosts", async () => {
+
+				expect(await serving(echoing(), { base: canonical }, origin => get(origin, "data.example.org").then(json)))
+					.toBe(canonical);
+
+			});
 
 		});
 

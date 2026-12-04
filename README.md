@@ -139,6 +139,9 @@ retrieval, and the same listing would be rejected with `422 Unprocessable Conten
 The `base` option names the canonical IRI of the service, so stored resources keep the same identifiers wherever the
 server runs. Without it, resources are identified by the scheme and host each request was received on.
 
+The `base` also keeps search engines on the canonical host. Responses served under any other host, such as preview
+deployments, hosting platform addresses or alternate names, carry an `X-Robots-Tag: noindex` header.
+
 Each enabled method follows the payload conventions of [@grafctory/qest][qest-usage]:
 
 | Method    | Enabled by       | Request body | Response                                                          |

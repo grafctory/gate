@@ -10,6 +10,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.18.0](https://github.com/grafctory/gate/compare/v0.17.0...HEAD)
 
+### Added
+
+- Servers started with a `base` keep search engines on its host. Responses served under any other host carry an
+  `X-Robots-Tag: noindex` header, so preview deployments and platform addresses stay out of search results
+
 ### Changed
 
 - **Breaking**: `server()` is closed by default. A server created without a scope admits only bare retrieval and
