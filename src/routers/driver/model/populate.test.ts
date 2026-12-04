@@ -17,7 +17,7 @@
 import { dictionary } from "@grafctory/blue/dictionary";
 import { reference } from "@grafctory/blue/reference";
 import { id, multiple, optional, required, resource } from "@grafctory/blue/resource";
-import { string } from "@grafctory/blue/string";
+import { string, text } from "@grafctory/blue/string";
 import { union } from "@grafctory/blue/union";
 import { describe, expect, it } from "vitest";
 import { expand } from "./expand.js";
@@ -37,7 +37,7 @@ describe("populate()", () => {
 	const Product = resource({
 		id: id(),
 		name: required(string()),
-		label: optional(dictionary()),
+		label: optional(dictionary(text())),
 		secret: optional(string(), { hidden: true }),
 		vendor: optional(reference(Vendor)),
 		vendors: multiple(reference(Vendor)),

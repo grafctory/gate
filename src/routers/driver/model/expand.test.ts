@@ -18,7 +18,7 @@ import { dictionary } from "@grafctory/blue/dictionary";
 import { integer } from "@grafctory/blue/number";
 import { reference } from "@grafctory/blue/reference";
 import { id, multiple, optional, required, resource, type ResourceShape, type } from "@grafctory/blue/resource";
-import { string } from "@grafctory/blue/string";
+import { string, text } from "@grafctory/blue/string";
 import { union } from "@grafctory/blue/union";
 import { TraceError } from "@grafctory/core/trace";
 import { describe, expect, it } from "vitest";
@@ -53,7 +53,7 @@ describe("expand()", () => {
 		it("retrieves localised members as atomic leaves", async () => {
 
 			expect(expand(resource({
-				label: optional(dictionary())
+				label: optional(dictionary(text()))
 			}))).toEqual({
 				label: {}
 			});
@@ -207,7 +207,7 @@ describe("expand()", () => {
 		const Product = resource({
 			id: id(),
 			name: required(string()),
-			label: optional(dictionary()),
+			label: optional(dictionary(text())),
 			price: optional(integer()),
 			secret: optional(string(), { hidden: true }),
 			vendor: optional(reference(Vendor)),

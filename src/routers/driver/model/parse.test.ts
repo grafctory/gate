@@ -18,7 +18,7 @@ import { dictionary } from "@grafctory/blue/dictionary";
 import { integer } from "@grafctory/blue/number";
 import { reference } from "@grafctory/blue/reference";
 import { id, multiple, optional, required, resource } from "@grafctory/blue/resource";
-import { string } from "@grafctory/blue/string";
+import { string, text } from "@grafctory/blue/string";
 import { encodeTemplate } from "@grafctory/qest/model";
 import { describe, expect, it } from "vitest";
 import { query } from "./parse.js";
@@ -128,7 +128,7 @@ describe("query()", () => {
 
 			const Catalog = resource({
 				label: optional(string()),
-				titles: multiple(dictionary()),
+				titles: multiple(dictionary(text())),
 				vendor: optional(reference(Vendor)),
 				items: multiple(reference(Product))
 			});
