@@ -36,10 +36,10 @@ import { base, checked, decoding, handler, scope, storage, target } from "./inde
 /**
  * Serves `GET` requests on a resource.
  *
- * Retrieves the resource the request addresses with the template its query component states, decoded and populated
- * within the bounds of the server template and `scope`, or with the expanded server template if the query is empty.
- * Localised content is negotiated through the `Accept-Language` header, as `@grafctory/qest` prescribes. The server
- * `locale` serves requests accepting any language or stating no such header. Values tagged with no language are
+ * Retrieves the resource the request addresses with the template its query component states, populated within the
+ * server template. A bare request is served with the expanded server template. Both templates are held to the server
+ * `scope`. Localised content is negotiated through the `Accept-Language` header, as `@grafctory/qest` prescribes. The
+ * server `locale` serves requests accepting any language or stating no such header. Values tagged with no language are
  * served as a last resort, whatever the header states, so that no request misses language-neutral content.
  *
  * Every response is marked as varying by `Accept-Language`, so that HTTP caches keep each language apart.

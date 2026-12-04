@@ -106,7 +106,7 @@ import { id, multiple, required, resource } from "@grafctory/blue/resource";
 import { string } from "@grafctory/blue/string";
 import { store } from "./store.js"; // any @grafctory/keep store
 
-await server(store)
+await server(store, { limit: 100 })
 
 	.use("/products/", driver(Products).lookup().create())
 	.use("/products/:id", driver(Product).lookup().update().delete())
@@ -131,6 +131,10 @@ function Product() {
 	});
 }
 ```
+
+The scope passed to `server()` sets the page size, nesting and aggregates that templates may ask for. Here it admits
+pages of up to 100 items, so the `/products/` route can list its items. Without a scope, a server admits only bare
+retrieval, and the same listing would be rejected with `422 Unprocessable Content`.
 
 The `base` option names the canonical IRI of the service, so stored resources keep the same identifiers wherever the
 server runs. Without it, resources are identified by the scheme and host each request was received on.
@@ -191,9 +195,11 @@ GET https://data.example.com/products/?~name=widget&price>=50
 
 > [!WARNING]
 >
-> Client templates choose their own page size, nesting and aggregates, and nothing bounds them by default. Create the
-> server with `server(store, { limit, depth, plain })` to cap every route at once. Requests exceeding the caps are
-> rejected with `422 Unprocessable Content` before they reach the store, so they never load it with oversized queries.
+> Client templates choose their own page size, nesting and aggregates, within the scope the server admits. The scope is
+> closed by default and admits only bare retrieval. Create the server with `server(store, { limit, depth, stats })` to
+> widen every route at once. Positive bounds cap pages and nesting, `Infinity` leaves them unbounded, and `stats: true`
+> admits aggregates. Route templates are held to the same scope, and the default scope of the store never widens it.
+> Requests exceeding the scope are rejected with `422 Unprocessable Content` and never reach the store.
 
 [qest-templates]: https://github.com/grafctory/qest#client-driven-retrieval
 

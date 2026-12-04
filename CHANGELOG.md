@@ -10,6 +10,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.18.0](https://github.com/grafctory/gate/compare/v0.17.0...HEAD)
 
+### Changed
+
+- **Breaking**: `server()` is closed by default. A server created without a scope admits only bare retrieval and
+  refuses nested and collection templates with `422`. Route templates are held to the same scope as client templates.
+  Pass an explicit scope to widen it, with `Infinity` for unbounded nesting or pages
+- **Breaking**: The server scope takes `stats` in place of `plain`, and admits aggregates only when `stats` is `true`.
+  An omitted or zero `depth` or `limit` now closes nesting or collections rather than leaving them unbounded
+
 ## [0.17.0](https://github.com/grafctory/gate/compare/v0.16.0...v0.17.0) - 2026-12-03
 
 ### Changed

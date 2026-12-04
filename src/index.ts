@@ -147,15 +147,18 @@ export type ServerOpts = {
  *
  * @param store The store holding the resources the application serves, shared by every driver mounted on the
  *     application or on its sub-applications; if omitted, requests reaching a driver fail with a `500` status
- * @param scope The bounds on the page size, nesting and aggregates that client templates may ask for, enforced by
- *     every driver mounted on the application or on its sub-applications; if omitted, only shapes bound templates.
- *     Its `locale` lists by priority the languages served to requests accepting any language or stating no
- *     `Accept-Language` header. Its tags state language and script at most, as finer tags never match localised labels
+ * @param scope The page size, nesting and aggregates that templates may ask for, enforced by every driver mounted on
+ *     the application or on its sub-applications. Route and client templates are held to it, and requests exceeding it
+ *     are rejected with a `422` status. The scope is closed by default, so an omitted scope admits only bare retrieval.
+ *     An omitted `limit` or `depth` counts as `0`. A positive bound caps pages or nesting, and `Infinity` leaves them
+ *     unbounded. Aggregates require `stats`. The default scope of `store` never widens this scope. Its `locale` lists
+ *     by priority the languages served to requests accepting any language or stating no `Accept-Language` header. Its
+ *     tags state language and script at most, as finer tags never match localised labels
  *
  * @returns A new Express application, whose `listen()` serves it as described by {@link Server.listen}
  *
- * @throws {@link !TypeError | TypeError} If `scope` states a `locale` with values other than language tags, a `limit`
- *     or `depth` other than a non-negative integer, or a `plain` flag other than a boolean
+ * @throws {@link !TypeError | TypeError} If `scope` states a `locale` with values other than language tags, or a
+ *     `limit` or `depth` other than a non-negative integer or `Infinity`, such as a negative or fractional bound
  */
 export function server(store?: Store, scope?: StoreScope): Server & Express {
 
@@ -285,9 +288,12 @@ function isBase(value: undefined | string): boolean {
 
 function isScope(value: undefined | StoreScope): boolean {
 	return value === undefined || (value.locale === undefined || value.locale.every(isTag))
-		&& (value.limit === undefined || isCount(value.limit))
-		&& (value.depth === undefined || isCount(value.depth))
-		&& (value.plain === undefined || typeof value.plain === "boolean");
+		&& (value.limit === undefined || isBound(value.limit))
+		&& (value.depth === undefined || isBound(value.depth));
+}
+
+function isBound(value: number): boolean {
+	return value === Infinity || isCount(value);
 }
 
 function isCount(value: number): boolean {

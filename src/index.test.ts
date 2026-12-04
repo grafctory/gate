@@ -208,8 +208,15 @@ describe("server()", () => {
 
 		it("should share the scope with routes", async () => {
 
-			expect(server(undefined, { locale: ["it", "en"], limit: 100, depth: 3, plain: true }).get(ScopeSetting))
-				.toEqual({ locale: ["it", "en"], limit: 100, depth: 3, plain: true });
+			expect(server(undefined, { locale: ["it", "en"], limit: 100, depth: 3, stats: true }).get(ScopeSetting))
+				.toEqual({ locale: ["it", "en"], limit: 100, depth: 3, stats: true });
+
+		});
+
+		it("should accept unbounded nesting and pages", async () => {
+
+			expect(server(undefined, { limit: Infinity, depth: Infinity }).get(ScopeSetting))
+				.toEqual({ limit: Infinity, depth: Infinity });
 
 		});
 
@@ -218,8 +225,11 @@ describe("server()", () => {
 			["locale", { locale: ["*"] }],
 			["limit", { limit: -1 }],
 			["limit", { limit: 1.5 }],
+			["limit", { limit: -Infinity }],
+			["limit", { limit: NaN }],
 			["depth", { depth: -1 }],
-			["depth", { depth: 1.5 }]
+			["depth", { depth: 1.5 }],
+			["depth", { depth: -Infinity }]
 		])("should reject malformed %s %o", async (_, scope) => {
 
 			expect(() => server(undefined, scope)).toThrow(TypeError);

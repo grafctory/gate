@@ -30,12 +30,12 @@ import {
 	POST,
 	PUT
 } from "@grafctory/http";
-import type { Store } from "@grafctory/keep";
+import type { Store, StoreScope } from "@grafctory/keep";
 import express, { type RequestHandler } from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it, vi } from "vitest";
-import { BaseSetting, StoreSetting } from "../../index.core.js";
+import { BaseSetting, ScopeSetting, StoreSetting } from "../../index.core.js";
 import { driver, type Driver } from "./index.js";
 
 
@@ -52,6 +52,11 @@ const Products = shape({
 	members: multiple(reference(Product))
 });
 
+
+/**
+ * Admits any nesting, page and aggregate, for tests that exercise anything but the scope.
+ */
+const open: StoreScope = { depth: Infinity, limit: Infinity, stats: true };
 
 /**
  * Creates a store stub resolving every operation to a successful outcome.
@@ -75,11 +80,12 @@ function stub(): Store {
 }
 
 /**
- * Serves a request through a handler mounted on a path over a stub store, addressed to that path or to a target.
+ * Serves a request through a handler mounted on a path over a stub store with an open scope, addressed to that path
+ * or to a target.
  */
 async function serve(handler: RequestHandler, path: string, request: RequestInit = {}, target: string = path) {
 
-	return fetching(express().set(StoreSetting, stub()).use(path, handler), target, request);
+	return fetching(express().set(StoreSetting, stub()).set(ScopeSetting, open).use(path, handler), target, request);
 
 }
 
@@ -245,7 +251,7 @@ describe("driver()", () => {
 
 			const store = stub();
 
-			await fetching(express().set(StoreSetting, store).use("/products/", route), "/products/");
+			await fetching(express().set(StoreSetting, store).set(ScopeSetting, open).use("/products/", route), "/products/");
 
 			return vi.mocked(store.lookup).mock.calls[0]?.[0];
 

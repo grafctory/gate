@@ -123,8 +123,9 @@ export function base(request: Request): string {
 }
 
 /**
- * Retrieves the bounds that client templates are held to: the server `scope`, or no bounds if the application was
- * created without one. Its `locale` serves requests whose `Accept-Language` header accepts any language, or is missing.
+ * Retrieves the bounds that route and client templates are held to. They are the server `scope`, or the empty scope if
+ * the application was created without one. The empty scope admits only bare retrieval. The `locale` of the bounds
+ * serves requests whose `Accept-Language` header accepts any language, or is missing.
  */
 export function scope(request: Request): StoreScope {
 

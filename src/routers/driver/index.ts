@@ -21,14 +21,15 @@
  * resources a shape describes. The application enables the HTTP methods each route supports, with no handler to write.
  *
  * ```typescript
- * server(store)
+ * server(store, { limit: 100 })
  *     .use("/products/", driver(Products).lookup().create())
  *     .use("/products/:id", driver(Product).lookup().update().delete());
  * ```
  *
- * Drivers serve the store the application was created with, hold client templates to the application `scope`, and
- * identify resources by the `base` the server was started with, so that every driver of an application shares them.
- * Without a store, requests reaching a driver fail, and the error middleware of the surrounding stack answers them.
+ * Every driver of an application serves the store the application was created with, and identifies resources by the
+ * `base` the server was started with. Drivers hold route and client templates to the application `scope`, which admits
+ * only bare retrieval unless widened. A route whose template nests resources or lists a collection needs a scope
+ * admitting them. Without a store, requests reaching a driver fail, and the surrounding error middleware answers them.
  *
  * IRIs sharing the scheme and authority of the base are exchanged in root-relative form. Response bodies and `Location`
  * headers always state them so, and request bodies may state them so. Decoding hooks and validation only ever see
@@ -51,7 +52,7 @@
  * could change, so virtual drivers support retrieval only and throw as soon as a write method is enabled on them:
  *
  * ```typescript
- * server(store)
+ * server(store, { limit: 100 })
  *     .use("/catalog/", driver(Catalog, { virtual: true }).lookup());
  * ```
  *
@@ -67,7 +68,7 @@
  * > ones. To bound them, mount `express.json({ limit })` ahead of the drivers, which then reuse the body it parses:
  * >
  * > ```typescript
- * > server(store)
+ * > server(store, { limit: 100 })
  * >     .use(express.json({ limit: "1mb" }))
  * >     .use("/products/", driver(Products).lookup().create());
  * > ```

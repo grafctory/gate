@@ -34,7 +34,7 @@ import {
 	UnprocessableContent,
 	UnsupportedMediaType
 } from "@grafctory/http";
-import type { Store } from "@grafctory/keep";
+import type { Store, StoreScope } from "@grafctory/keep";
 import { encodeTemplate, type Template } from "@grafctory/qest/model";
 import express, { type RequestHandler } from "express";
 import type { Server } from "node:http";
@@ -51,6 +51,12 @@ import { update } from "./update.js";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 const base = "https://data.example.com/v1/";
+
+
+/**
+ * Admits any nesting, page and aggregate, for tests that exercise anything but the scope.
+ */
+const open: StoreScope = { depth: Infinity, limit: Infinity, stats: true };
 
 const Product = resource({
 	id: id(),
@@ -110,21 +116,21 @@ function acknowledging() {
 }
 
 /**
- * Mounts a handler on an application created with a store and started with an optional base.
+ * Mounts a handler on an application created with a store and an open scope, and started with an optional base.
  */
 function mounted(handler: RequestHandler, store: Store, base?: string): RequestHandler {
 
-	return express().set(StoreSetting, store).set(BaseSetting, base).use(handler);
+	return express().set(StoreSetting, store).set(ScopeSetting, open).set(BaseSetting, base).use(handler);
 
 }
 
 /**
  * Serves a single request through a handler, returning the response and the origin the request was addressed to;
- * handlers not {@link mounted} on an application of their own are served over a stub store.
+ * handlers not {@link mounted} on an application of their own are served over a stub store with an open scope.
  */
 async function serve(handler: RequestHandler, path: string, request: RequestInit = {}) {
 
-	const server: Server = express().set(StoreSetting, stub()).use(handler).listen(0);
+	const server: Server = express().set(StoreSetting, stub()).set(ScopeSetting, open).use(handler).listen(0);
 
 	await new Promise(resolve => server.once("listening", resolve));
 
@@ -301,16 +307,111 @@ describe("lookup()", () => {
 
 		});
 
-		it("holds the store to the server scope", async () => {
+	});
+
+	describe("scope", () => {
+
+		const Offer = resource({ id: id(), product: optional(reference(Product)) });
+
+		const aggregate: Template = { members: { "n=count:name": {} } };
+
+		/**
+		 * Serves a lookup through an application created with a given scope, or with none, stating a client template
+		 * if given.
+		 */
+		async function scoped(handler: RequestHandler, scope: undefined | StoreScope, template?: Template) {
 
 			const mock = resolving({ id: "x" });
-			const template = encodeTemplate({ members: { name: {}, "#": 5 } }, { format: "url" });
+			const query = template === undefined ? "" : `?${encodeTemplate(template, { format: "url" })}`;
 
-			await serve(
-				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { limit: 10, depth: 3 }).use(
-					lookup({ shape: Products })
-				),
-				`/products/?${template}`
+			const { response } = await serve(
+				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, scope).use(handler),
+				`/products/${query}`
+			);
+
+			return { response, mock };
+
+		}
+
+		it("serves bare retrieval on an unscoped server", async () => {
+
+			const { response } = await scoped(lookup({ shape: Offer }), undefined, { id: {}, product: {} });
+
+			expect(response.status).toBe(OK);
+
+		});
+
+		it.each([
+			["nested", Offer, { product: { name: {} } }, undefined],
+			["collection", Products, { members: { "#": 5 } }, undefined],
+			["nested", Offer, { product: { name: {} } }, { depth: 0 }],
+			["collection", Products, { members: { "#": 5 } }, { limit: 0 }]
+		])("refuses %s client templates on scope %o", async (_, shape, template, scope) => {
+
+			const { response, mock } = await scoped(lookup({ shape }), scope, template);
+
+			expect(response.status).toBe(UnprocessableContent);
+			expect(mock).not.toHaveBeenCalled();
+
+		});
+
+		it.each([
+			["nested", Offer, { product: { name: {} } }],
+			["collection", Products, { members: { "#": 5 } }]
+		])("admits %s client templates on a server with unbounded scope", async (_, shape, template) => {
+
+			const { response } = await scoped(lookup({ shape }), open, template);
+
+			expect(response.status).toBe(OK);
+
+		});
+
+		it("refuses aggregate client templates on a server not admitting stats", async () => {
+
+			const { response, mock } = await scoped(
+				lookup({ shape: Products }), { depth: Infinity, limit: Infinity }, aggregate
+			);
+
+			expect(response.status).toBe(UnprocessableContent);
+			expect(mock).not.toHaveBeenCalled();
+
+		});
+
+		it("admits aggregate client templates on a server admitting stats", async () => {
+
+			const { response } = await scoped(lookup({ shape: Products }), open, aggregate);
+
+			expect(response.status).toBe(OK);
+
+		});
+
+		it.each([
+			["nested", Offer, { product: { name: {} } }],
+			["collection", Products, { members: { name: {} } }]
+		])("refuses bare requests to %s server templates on an unscoped server", async (_, shape, model) => {
+
+			const { response, mock } = await scoped(lookup({ shape, model }), undefined);
+
+			expect(response.status).toBe(UnprocessableContent);
+			expect(mock).not.toHaveBeenCalled();
+
+		});
+
+		it.each([
+			["nested", Offer, { product: { name: {} } }],
+			["collection", Products, { members: { name: {} } }]
+		])("serves bare requests to %s server templates within the scope", async (_, shape, model) => {
+
+			const { response } = await scoped(lookup({ shape, model }), { depth: 1, limit: 10 });
+
+			expect(response.status).toBe(OK);
+
+		});
+
+		it("holds the store to the server scope", async () => {
+
+			const { mock } = await scoped(
+				lookup({ shape: Products }), { limit: 10, depth: 3 }, { members: { name: {}, "#": 5 } }
 			);
 
 			expect(mock.mock.calls[0]?.[1]).toMatchObject({ limit: 10, depth: 3 });
@@ -319,14 +420,8 @@ describe("lookup()", () => {
 
 		it("reports templates exceeding the server scope with the violation trace", async () => {
 
-			const mock = resolving({ id: "x" });
-			const template = encodeTemplate({ members: { name: {}, "#": 100 } }, { format: "url" });
-
-			const { response } = await serve(
-				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { limit: 10 }).use(
-					lookup({ shape: Products })
-				),
-				`/products/?${template}`
+			const { response, mock } = await scoped(
+				lookup({ shape: Products }), { limit: 10 }, { members: { name: {}, "#": 100 } }
 			);
 
 			expect(response.status).toBe(UnprocessableContent);
@@ -356,7 +451,7 @@ describe("lookup()", () => {
 			const mock = resolving({ id: "x" });
 
 			await serve(
-				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { locale: ["fr", "es"] }).use(
+				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { ...open, locale: ["fr", "es"] }).use(
 					lookup({ shape: Products })
 				),
 				"/products/",
@@ -384,7 +479,7 @@ describe("lookup()", () => {
 			const mock = resolving({ id: "x" });
 
 			await serve(
-				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { locale: ["it", "en"] }).use(
+				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { ...open, locale: ["it", "en"] }).use(
 					lookup({ shape: Products })
 				),
 				"/products/"
@@ -399,7 +494,7 @@ describe("lookup()", () => {
 			const mock = resolving({ id: "x" });
 
 			await serve(
-				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { locale: ["it"] }).use(
+				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { ...open, locale: ["it"] }).use(
 					lookup({ shape: Products })
 				),
 				"/products/",
@@ -439,7 +534,7 @@ describe("lookup()", () => {
 			const mock = resolving({ id: "x" });
 
 			await serve(
-				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { locale: ["it"] }).use(
+				express().set(StoreSetting, stub({ lookup: mock })).set(ScopeSetting, { ...open, locale: ["it"] }).use(
 					lookup({ shape: Products })
 				),
 				"/products/",
