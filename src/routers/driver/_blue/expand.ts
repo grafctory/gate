@@ -27,7 +27,7 @@ import { getShapeTarget } from "@grafctory/blue/reference";
 import { getShapeProperties, type Member, type ResourceShape } from "@grafctory/blue/resource";
 import { getShapeBranches } from "@grafctory/blue/union";
 import type { Shape } from "@grafctory/blue/value";
-import type { Lazy } from "@grafctory/core";
+import type { Lazy, Optional } from "@grafctory/core";
 import {
 	type Cell,
 	isCriteria,
@@ -39,8 +39,6 @@ import {
 	type Template
 } from "@grafctory/qest/model";
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
  * Expands a retrieval template to the default view of a resource shape.
@@ -98,16 +96,39 @@ export function expand(shape: Lazy<ResourceShape>, template: Template = {}, { hi
 }
 
 /**
+ * Identifies the shape of the resources a member reaches, if it is declared and ranges over resources.
+ */
+export function reached(member: Optional<Member>): Optional<ResourceShape> {
+
+	return member?.kind === "property" ? getShapeTarget(member.range.shape) : undefined;
+
+}
+
+/**
+ * Splits an entry into its constraint and retrieval halves.
+ */
+export function split(query: Query<Slot>): readonly [unknown, unknown] {
+
+	return [
+		Object.fromEntries(Object.entries(query).filter(([key]) => isSelector(key))),
+		Object.fromEntries(Object.entries(query).filter(([key]) => !isSelector(key)))
+	];
+
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
  * Expands a template entry stated for a member, descending into the resource it reaches.
  */
 function entry(member: Member, query: Query<Slot>): Query<Slot> {
 
-	const target = member.kind === "property" ? getShapeTarget(member.range.shape) : undefined;
+	const target = reached(member);
 
 	// projections, unions and atomic leaves leave a retrieval half that is no template, and are kept as stated
 
-	const criteria = Object.fromEntries(Object.entries(query).filter(([key]) => isSelector(key)));
-	const fields = Object.fromEntries(Object.entries(query).filter(([key]) => !isSelector(key)));
+	const [criteria, fields] = split(query);
 
 	return target !== undefined && isTemplate(fields) && isCriteria(criteria)
 		? { ...criteria, ...expand(target, fields) }
@@ -130,9 +151,9 @@ function defaults(member: Member): Cell {
 function cell(shape: Lazy<Shape>): Cell {
 
 	const branches = getShapeBranches(shape);
-	const [branch] = branches;
+	const [first] = branches;
 
-	return branches.length === 1 ? placeholder(branch)
+	return branches.length === 1 ? placeholder(first)
 		: branches.some(branch => branch.kind === "resource")
 			? Object.fromEntries(branches.map((branch, index) => [`${index}`, placeholder(branch)]))
 			: {};

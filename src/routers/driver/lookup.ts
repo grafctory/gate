@@ -28,9 +28,9 @@ import { NotFound, OK } from "@grafctory/http";
 import type { Template } from "@grafctory/qest/model";
 import { encodeResource, type Resource } from "@grafctory/qest/state";
 import type { Request, RequestHandler } from "express";
-import { query } from "../model/parse.js";
-import { populate } from "../model/populate.js";
-import { base, checked, decoding, handler, scope, storage, target } from "./index.js";
+import { query } from "./_blue/parse.js";
+import { populate } from "./_blue/populate.js";
+import { base, checked, decoding, handler, scope, storage, target } from "./index.core.js";
 
 
 /**
@@ -76,12 +76,17 @@ export function lookup({ shape, virtual, model, review }: {
 
 		const entry = target(request);
 		const client = decoding(() => query(shape, new URL(request.originalUrl, entry).search.slice(1), { base: entry }));
-		const template = checked(validate<Template>(populate(shape, client, isFunction(model) ? model(request) : model), {
+
+		const match = await storage(request).lookup({
+			virtual,
+			entry,
 			shape,
-			model: true,
-			...$scope
-		}));
-		const match = await storage(request).lookup({ entry, shape, model: template, virtual }, {
+			model: checked(validate<Template>(populate(shape, client, isFunction(model) ? model(request) : model), {
+				shape,
+				scope: "model",
+				...$scope
+			}))
+		}, {
 			...$scope,
 			locale: negotiate(request.acceptsLanguages(), $scope.locale ?? [])
 		});

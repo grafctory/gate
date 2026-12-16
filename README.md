@@ -109,7 +109,7 @@ import { store } from "./store.js"; // any @grafctory/keep store
 await server(store, { limit: 100 })
 
 	.use("/products/", driver(Products).lookup().create())
-	.use("/products/:id", driver(Product).lookup().update().delete())
+	.use("/products/:id", driver(Product).lookup().update().mutate().delete())
 
 	.listen({
 		port: 8080,
@@ -144,16 +144,29 @@ deployments, hosting platform addresses or alternate names, carry an `X-Robots-T
 
 Each enabled method follows the payload conventions of [@grafctory/qest][qest-usage]:
 
-| Method    | Enabled by       | Request body | Response                                                          |
-|-----------|------------------|--------------|-------------------------------------------------------------------|
-| GET, HEAD | `lookup()`       | none         | `200 OK` with the resource, `404 Not Found`                       |
-| POST      | `create()`       | resource     | `201 Created` with the `Location` of the new item, `409 Conflict` |
-| PUT       | `update()`       | resource     | `204 No Content`, `404 Not Found`                                 |
-| DELETE    | `delete()`       | none         | `204 No Content`, `404 Not Found`                                 |
-| OPTIONS   | any of the above | none         | `204 No Content` with an `Allow` header                           |
+| Method    | Enabled by       | Request body | Response                                                                               |
+|-----------|------------------|--------------|----------------------------------------------------------------------------------------|
+| GET, HEAD | `lookup()`       | none         | `200 OK` with the resource, `404 Not Found`                                            |
+| POST      | `create()`       | resource     | `201 Created` with the `Location` of the new item, `409 Conflict`                      |
+| PUT       | `update()`       | resource     | `204 No Content`, `404 Not Found`                                                      |
+| PATCH     | `mutate()`       | patch        | `204 No Content`, `404 Not Found`                                                      |
+| DELETE    | `delete()`       | none         | `204 No Content`, `404 Not Found`                                                      |
+| OPTIONS   | any of the above | none         | `204 No Content` with an `Allow` header, and an `Accept-Patch` header under `mutate()` |
 
 Methods not enabled are answered with `405 Method Not Allowed`. Templates and request bodies are validated against the
 shape, and a violation is answered with `422 Unprocessable Content` and a trace of every violation found.
+
+A `PATCH` body changes only the members it states, and every other member of the resource keeps its stored value. Each
+stated member replaces the stored value whole, and a member set to `null` is deleted from the resource:
+
+```http
+PATCH /products/1 HTTP/1.1
+Content-Type: application/json
+
+{ "price": 120 }
+```
+
+The resource as changed must still match its shape, so a patch deleting a required member is rejected.
 
 > [!WARNING]
 >
@@ -213,8 +226,8 @@ Hooks adapt each driver to the needs of its route:
 - **`lookup({ model })`**: fixes the entries and collection views clients receive with a server template, possibly
   computed for each request, as when scoping a collection to the resources the current user or tenant may see
 - **`lookup({ review })`**: reviews each retrieved resource before it is served, and may hide it behind a `404`
-- **`create({ decode })`, `update({ decode })`**: prepare request bodies before validation, for instance filling in
-  defaults or stamping the resource with its author, so that clients never have to state them
+- **`create({ decode })`, `update({ decode })`, `mutate({ decode })`**: prepare request bodies before validation, for
+  instance filling in defaults or stamping the resource with its author, so that clients never have to state them
 
 Drivers created with `driver(shape, { virtual: true })` serve a resource derived from the store rather than held in
 it, such as a catalog listing every instance of a class with no stored container behind it. Virtual drivers support
@@ -224,8 +237,8 @@ it, such as a catalog listing every instance of a class with no stored container
 
 Driver endpoints follow the protocol of the [@grafctory/keep-rest] connector, so remote applications may access the
 published resources through the standard `@grafctory/keep` store API. Drivers support the `lookup()`, `create()`,
-`update()` and `delete()` store methods. They ignore the `Prefer: handling=lenient` header, so `insert()` fails on
-resources that do not exist yet instead of creating them, while `remove()` behaves as usual.
+`update()`, `mutate()` and `delete()` store methods. They ignore the `Prefer: handling=lenient` header, so `insert()`
+fails on resources that do not exist yet instead of creating them, while `remove()` behaves as usual.
 
 [@grafctory/keep-rest]: https://grafctory.github.io/keep/modules/_grafctory_keep-rest.html
 

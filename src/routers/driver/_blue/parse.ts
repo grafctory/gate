@@ -23,14 +23,13 @@
  * @module
  */
 
-import { getShapeProperties, type ResourceShape } from "@grafctory/blue/resource";
+import type { ResourceShape } from "@grafctory/blue/resource";
 import { eager } from "@grafctory/blue/value";
-import { error, type Lazy } from "@grafctory/core";
+import type { Lazy } from "@grafctory/core";
 import { type Criteria, decodeCriteria, decodeTemplate, type Template } from "@grafctory/qest/model";
+import { collection } from "./collection.js";
 import { expand } from "./expand.js";
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
  * Decodes the query component of a request into a retrieval template.
@@ -73,27 +72,22 @@ export function query(shape: Lazy<ResourceShape>, encoded: string, { base }: {
 	// form data pair carries: the separator alone tells the two apart, leaving template decoding wholly to Qest
 
 	return encoded === "" ? {}
-		: !encoded.startsWith("{") && encoded.includes("=") ? collection(shape, decodeCriteria(encoded, { base }))
+		: !encoded.startsWith("{") && encoded.includes("=") ? constrain(shape, decodeCriteria(encoded, { base }))
 			: decodeTemplate(encoded, { base });
 
 }
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 /**
  * Applies form-encoded criteria to the collection held by a resource.
  */
-function collection(shape: Lazy<ResourceShape>, criteria: Criteria): Template {
+function constrain(shape: Lazy<ResourceShape>, criteria: Criteria): Template {
 
-	const collections = Object.entries(getShapeProperties(shape))
-		.filter(([, member]) => member.kind === "property"
-			&& member.range.maxCount !== 1
-			&& eager(member.range.shape).kind !== "dictionary" // a language map is stated whole and takes no criteria
-		)
-		.map(([name]) => name);
+	// a language map is stated whole and takes no criteria
 
-	const name = collections.length === 1 ? collections[0]
-		: collections.length === 0 ? error<string>(new TypeError("missing collection property"))
-			: error<string>(new TypeError(`conflicting collection properties [${collections.join(", ")}]`));
+	const name = collection(shape, range => eager(range).kind !== "dictionary");
 
 	return { [name]: { ...expand(shape, {}, { hidden: true })[name], ...criteria } };
 

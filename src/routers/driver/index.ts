@@ -23,7 +23,7 @@
  * ```typescript
  * server(store, { limit: 100 })
  *     .use("/products/", driver(Products).lookup().create())
- *     .use("/products/:id", driver(Product).lookup().update().delete());
+ *     .use("/products/:id", driver(Product).lookup().update().mutate().delete());
  * ```
  *
  * Every driver of an application serves the store the application was created with, and identifies resources by the
@@ -42,7 +42,8 @@
  * options. Once at least one method is enabled, every request for the mount path is answered by the driver itself:
  *
  * - `HEAD` through the `GET` handler, where `GET` is enabled
- * - `OPTIONS` with `204 No Content` and an `Allow` header listing the methods enabled
+ * - `OPTIONS` with `204 No Content` and an `Allow` header listing the methods enabled; where `PATCH` is enabled, an
+ *   `Accept-Patch` header also names `application/json` as the only patch format the driver accepts
  * - any other method not enabled with `405 Method Not Allowed` and the same `Allow` header
  *
  * A driver with no method enabled passes every request on to the next handler of the surrounding stack.
@@ -78,7 +79,8 @@
  * Drivers answer the failures of a request on their own:
  *
  * - `400 Bad Request` with the error message, where the query component or the JSON body cannot be decoded
- * - `415 Unsupported Media Type` with an `Accept` header, where a body is not stated as `application/json`
+ * - `415 Unsupported Media Type`, where a body is not stated as `application/json`, with an `Accept` header naming
+ *   that media type, or with an `Accept-Patch` header naming it for `PATCH` requests
  * - `422 Unprocessable Content` with the violation trace as JSON, where a template or a body fails validation against
  *   the shape or the server `scope`, with the error message, where client criteria cannot be combined with those of
  *   the server template, or with the trace or message of the rejection, where the store rejects the request
@@ -90,20 +92,27 @@
 
 import type { ResourceShape } from "@grafctory/blue/resource";
 import { error, type Lazy, type Optional } from "@grafctory/core";
-import { DELETE, GET, HEAD, MethodNotAllowed, NoContent, OPTIONS, POST, PUT } from "@grafctory/http";
+import { immutable } from "@grafctory/core/values";
+import { DELETE, GET, HEAD, MethodNotAllowed, NoContent, OPTIONS, PATCH, POST, PUT } from "@grafctory/http";
 import type { Template } from "@grafctory/qest/model";
 import type { Resource } from "@grafctory/qest/state";
 import type { Request, RequestHandler } from "express";
-import { create as createHandler } from "./handlers/create.js";
-import { deleet as deleetHandler } from "./handlers/delete.js";
-import { lookup as lookupHandler } from "./handlers/lookup.js";
-import { update as updateHandler } from "./handlers/update.js";
+import { create as createHandler } from "./create.js";
+import { deleet as deleetHandler } from "./delete.js";
+import { JSONType } from "./index.core.js";
+import { lookup as lookupHandler } from "./lookup.js";
+import { mutate as mutateHandler } from "./mutate.js";
+import { update as updateHandler } from "./update.js";
 
 
 /**
  * The methods a driver may list in its `Allow` header, in the order they are listed.
  */
-const Methods: readonly string[] = [GET, HEAD, POST, PUT, DELETE, OPTIONS];
+const Methods: readonly string[] = immutable([
+	GET, HEAD,
+	POST, PUT, PATCH, DELETE,
+	OPTIONS
+]);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -112,8 +121,8 @@ const Methods: readonly string[] = [GET, HEAD, POST, PUT, DELETE, OPTIONS];
  * Model-driven resource driver.
  *
  * Serves a resource through the HTTP methods enabled on it: its retrieval, the creation of new resources in the
- * collection it holds, its replacement and its removal, so that one driver serves containers, items and standalone
- * resources alike, each enabling only the methods its role in the API calls for and answering others with `405`.
+ * collection it holds, its replacement, its partial change and its removal. One driver thus serves containers, items
+ * and standalone resources alike, each enabling only the methods its role in the API calls for.
  */
 export type Driver = RequestHandler & {
 
@@ -195,6 +204,35 @@ export type Driver = RequestHandler & {
 	}): Driver
 
 	/**
+	 * Enables `PATCH`, changing the members of the resource the request body states and keeping the others as stored.
+	 *
+	 * A stated member replaces the stored one whole, and a member set to `null` is deleted. The body is validated
+	 * against the shape as a patch, then the resource as changed is validated in its own right. A patch deleting a
+	 * required member is thus rejected with `422 Unprocessable Content`, and so is a change breaking a constraint that
+	 * binds the stated members to those left out. As with `update()`, the resource keeps the request target identifier.
+	 *
+	 * Once `PATCH` is enabled, `OPTIONS` responses carry an `Accept-Patch` header naming `application/json`, the only
+	 * patch format the driver accepts, so that clients may discover it before sending a patch.
+	 *
+	 * - `204 No Content` where the resource is changed
+	 * - `404 Not Found` where the store holds no such resource
+	 *
+	 * @param hooks Write hooks
+	 * @param hooks.decode Prepares the decoded JSON body of each request before it is validated, so that values may
+	 *     be derived from the request, as when stamping the resource with its last editor. A member the hook states
+	 *     replaces the stored one, and a member it sets to `null` is deleted, as if the client had stated them
+	 *
+	 * @returns This driver
+	 *
+	 * @throws {@link !TypeError | TypeError} Where the driver is virtual
+	 */
+	mutate(hooks?: {
+
+		readonly decode?: (state: unknown, request: Request) => unknown | Promise<unknown>
+
+	}): Driver
+
+	/**
 	 * Enables `DELETE`, removing the resource along with the embedded and captive data the shape ties to it.
 	 *
 	 * - `204 No Content` where the resource is removed
@@ -238,6 +276,10 @@ export function driver(shape: Lazy<ResourceShape>, { virtual = false }: {
 		.filter(method => method === HEAD ? handlers.has(GET) : method === OPTIONS || handlers.has(method))
 		.join(", ");
 
+	const options = () => handlers.has(PATCH)
+		? { "Allow": allow(), "Accept-Patch": JSONType }
+		: { "Allow": allow() };
+
 	const dispatcher: RequestHandler = (request, response, next) => {
 
 		const served = handlers.get(request.method === HEAD ? GET : request.method);
@@ -246,13 +288,14 @@ export function driver(shape: Lazy<ResourceShape>, { virtual = false }: {
 
 		return handlers.size === 0 || request.path !== "/" ? next()
 			: served !== undefined ? served(request, response, next)
-				: response.status(request.method === OPTIONS ? NoContent : MethodNotAllowed).set("Allow", allow()).end();
+				: request.method === OPTIONS ? response.status(NoContent).set(options()).end()
+					: response.status(MethodNotAllowed).set("Allow", allow()).end();
 
 	};
 
-	const enable = (method: string, handler: () => RequestHandler): Driver => {
+	const enable = (method: string, handler: RequestHandler): Driver => {
 
-		handlers.set(method, handler());
+		handlers.set(method, handler);
 
 		return self;
 
@@ -263,16 +306,17 @@ export function driver(shape: Lazy<ResourceShape>, { virtual = false }: {
 
 	const write = (method: string, handler: () => RequestHandler): Driver => virtual
 		? error<Driver>(new TypeError("unsupported write on virtual resource"))
-		: enable(method, handler);
+		: enable(method, handler());
 
-	const methods: Pick<Driver, "lookup" | "create" | "update" | "delete"> = {
+	const methods: Pick<Driver, "lookup" | "create" | "update" | "mutate" | "delete"> = {
 
 		// the driver option is stated last, so that it can't be overridden by hooks
 
-		lookup: (hooks = {}) => enable(GET, () => lookupHandler({ shape, ...hooks, virtual })),
+		lookup: (hooks = {}) => enable(GET, lookupHandler({ shape, ...hooks, virtual })),
 
 		create: (hooks = {}) => write(POST, () => createHandler({ shape, ...hooks })),
 		update: (hooks = {}) => write(PUT, () => updateHandler({ shape, ...hooks })),
+		mutate: (hooks = {}) => write(PATCH, () => mutateHandler({ shape, ...hooks })),
 		delete: () => write(DELETE, () => deleetHandler({ shape }))
 
 	};

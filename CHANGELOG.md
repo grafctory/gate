@@ -10,6 +10,12 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.19.0](https://github.com/grafctory/gate/compare/v0.18.0...HEAD)
 
+### Added
+
+- Drivers serve `PATCH` through `mutate()` ([#4](https://github.com/grafctory/gate/issues/4)), so clients may
+  change some members of a resource and keep the others as stored. A member set to `null` is deleted, and `OPTIONS`
+  responses name `application/json` as the accepted patch format, so clients may discover it before sending one
+
 ## [0.18.0](https://github.com/grafctory/gate/compare/v0.17.0...v0.18.0) - 2026-12-04
 
 ### Added

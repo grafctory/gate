@@ -22,10 +22,10 @@
 
 import { validate } from "@grafctory/blue";
 import { getShapeId, type ResourceShape } from "@grafctory/blue/resource";
-import { error, isObject, type Lazy } from "@grafctory/core";
+import type { Lazy } from "@grafctory/core";
 import { NoContent, NotFound } from "@grafctory/http";
-import type { Request, RequestHandler } from "express";
-import { body, checked, handler, storage, target } from "./index.js";
+import type { RequestHandler } from "express";
+import { body, checked, type Decoder, handler, pin, storage, target } from "./index.core.js";
 
 
 /**
@@ -48,7 +48,7 @@ import { body, checked, handler, storage, target } from "./index.js";
 export function update({ shape, decode }: {
 
 	readonly shape: Lazy<ResourceShape>
-	readonly decode?: (state: unknown, request: Request) => unknown | Promise<unknown>
+	readonly decode?: Decoder
 
 }): RequestHandler {
 
@@ -57,13 +57,13 @@ export function update({ shape, decode }: {
 	return handler(async (request, response) => {
 
 		const entry = target(request);
-		const state = await body(request).then(state => decode === undefined ? state : decode(state, request));
+		const state = pin(await body(request, decode), id, entry);
 
-		const draft = !isObject(state) || id === undefined || state[id] === entry ? state
-			: !(id in state) ? { ...state, [id]: entry }
-				: error(new RangeError(`mismatched resource identifier <${String(state[id])}>`));
-
-		const updated = await storage(request).update({ entry, shape, state: checked(validate(draft, { shape, entry })) });
+		const updated = await storage(request).update({
+			entry,
+			shape,
+			state: checked(validate(state, { shape, entry }))
+		});
 
 		response.status(updated === undefined ? NotFound : NoContent).end();
 

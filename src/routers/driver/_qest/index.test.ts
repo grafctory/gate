@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import { type Criteria } from "@grafctory/qest/model";
+import type { Criteria } from "@grafctory/qest/model";
 import { describe, expect, it } from "vitest";
-import { narrowCriteria } from "./_qest.js";
+import { narrowCriteria } from "./index.js";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -24,7 +24,9 @@ import { narrowCriteria } from "./_qest.js";
 describe("narrowCriteria()", () => {
 
 	it("keeps constraints stated on different keys", async () => {
+
 		expect(narrowCriteria({ ">=price": 10 }, { "~name": "acme" })).toEqual({ ">=price": 10, "~name": "acme" });
+
 	});
 
 
@@ -37,11 +39,15 @@ describe("narrowCriteria()", () => {
 			["the higher of >= bounds", { ">=price": 50 }, { ">=price": 10 }, { ">=price": 50 }],
 			["string bounds in lexical order", { ">=name": "b" }, { ">=name": "a" }, { ">=name": "b" }]
 		])("takes %s", async (_, base, criteria, expected) => {
+
 			expect(narrowCriteria(base, criteria)).toEqual(expected);
+
 		});
 
 		it("rejects bounds of different types", async () => {
+
 			expect(() => narrowCriteria({ ">=price": 10 }, { ">=price": "10" })).toThrow(RangeError);
+
 		});
 
 	});
@@ -49,8 +55,10 @@ describe("narrowCriteria()", () => {
 	describe("text search", () => {
 
 		it("requires every token of both searches, each once", async () => {
+
 			expect(narrowCriteria({ "~name": "red widget" }, { "~name": "widget large" }))
 				.toEqual({ "~name": "red widget large" });
+
 		});
 
 	});
@@ -58,30 +66,42 @@ describe("narrowCriteria()", () => {
 	describe("options", () => {
 
 		it("admits the options both any-of sets admit", async () => {
+
 			expect(narrowCriteria({ "?code": ["a", "b", "c"] }, { "?code": ["b", "c", "d"] }))
 				.toEqual({ "?code": ["b", "c"] });
+
 		});
 
 		it("admits single options as one-option sets", async () => {
+
 			expect(narrowCriteria({ "?code": ["a", "b"] }, { "?code": "b" })).toEqual({ "?code": ["b"] });
+
 		});
 
 		it("rejects any-of sets sharing no option", async () => {
+
 			expect(() => narrowCriteria({ "?code": ["a", "b"] }, { "?code": ["c"] })).toThrow(RangeError);
+
 		});
 
 		it("requires every option of both all-of sets, each once", async () => {
+
 			expect(narrowCriteria({ "!tags": ["a", "b"] }, { "!tags": ["b", "c"] }))
 				.toEqual({ "!tags": ["a", "b", "c"] });
+
 		});
 
 		it("combines localised options tag by tag", async () => {
+
 			expect(narrowCriteria({ "?label": { en: ["red", "blue"] } }, { "?label": { en: "red" } }))
 				.toEqual({ "?label": { en: ["red"] } });
+
 		});
 
 		it("rejects localised options combined with plain ones", async () => {
+
 			expect(() => narrowCriteria({ "!label": { en: "red" } }, { "!label": ["red"] })).toThrow(RangeError);
+
 		});
 
 	});
@@ -89,15 +109,19 @@ describe("narrowCriteria()", () => {
 	describe("presentation", () => {
 
 		it("orders and focuses as the narrowing criteria state", async () => {
+
 			expect(narrowCriteria({ "^name": 1, "+code": "a" }, { "^name": -1, "+code": "b" }))
 				.toEqual({ "^name": -1, "+code": "b" });
+
 		});
 
 		it.each<[string, Criteria, Criteria, Criteria]>([
 			["the narrowing offset", { "@": 20 }, { "@": 10 }, { "@": 10 }],
 			["the base offset where the narrowing criteria state none", { "@": 20 }, {}, { "@": 20 }]
 		])("takes %s", async (_, base, criteria, expected) => {
+
 			expect(narrowCriteria(base, criteria)).toEqual(expected);
+
 		});
 
 		it.each<[string, Criteria, Criteria, Criteria]>([
@@ -106,7 +130,9 @@ describe("narrowCriteria()", () => {
 			["a zero narrowing limit", { "#": 20 }, { "#": 0 }, { "#": 0 }],
 			["the base limit where the narrowing criteria state none", { "#": 20 }, {}, { "#": 20 }]
 		])("takes %s", async (_, base, criteria, expected) => {
+
 			expect(narrowCriteria(base, criteria)).toEqual(expected);
+
 		});
 
 	});

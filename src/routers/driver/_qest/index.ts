@@ -28,6 +28,29 @@ import { type Criteria, decodeProbe, isCriteria, isOptions, type Options } from 
 import { isDictionary, isLiteral } from "@grafctory/qest/state";
 
 
+/**
+ * The combiners for each criteria operator.
+ */
+const Combiners: Readonly<Record<string, Combiner>> = {
+
+	"<": (key, x, y) => compare(key, x, y) <= 0 ? x : y,
+	"<=": (key, x, y) => compare(key, x, y) <= 0 ? x : y,
+	">": (key, x, y) => compare(key, x, y) >= 0 ? x : y,
+	">=": (key, x, y) => compare(key, x, y) >= 0 ? x : y,
+
+	"~": (_, x, y) => [...new Set([...tokens(x), ...tokens(y)])].join(" "),
+
+	"?": any,
+	"!": all,
+
+	"^": (_, _x, y) => y,
+	"+": (_, _x, y) => y,
+	"@": (_, _x, y) => y,
+	"#": (_, _x, y) => y
+
+};
+
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
@@ -74,33 +97,15 @@ export function narrowCriteria(base: Criteria, criteria: Criteria): Criteria {
 }
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 /**
  * A function combining two values stated for the same criteria key so that both constraints hold.
  */
-type Combiner = (key: string, base: unknown, criteria: unknown) => unknown;
+type Combiner = (key: string, base: unknown, criteria: unknown) => unknown
 
-/**
- * The combiners for each criteria operator.
- */
-const Combiners: Readonly<Record<string, Combiner>> = {
 
-	"<": (key, x, y) => compare(key, x, y) <= 0 ? x : y,
-	"<=": (key, x, y) => compare(key, x, y) <= 0 ? x : y,
-	">": (key, x, y) => compare(key, x, y) >= 0 ? x : y,
-	">=": (key, x, y) => compare(key, x, y) >= 0 ? x : y,
-
-	"~": (_, x, y) => [...new Set([...tokens(x), ...tokens(y)])].join(" "),
-
-	"?": (key, x, y) => any(key, x, y),
-	"!": (key, x, y) => all(key, x, y),
-
-	"^": (_, _x, y) => y,
-	"+": (_, _x, y) => y,
-	"@": (_, _x, y) => y,
-	"#": (_, _x, y) => y
-
-};
-
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
  * Identifies the operator of a criteria key.

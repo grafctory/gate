@@ -24,7 +24,7 @@ import type { ResourceShape } from "@grafctory/blue/resource";
 import type { Lazy } from "@grafctory/core";
 import { NoContent, NotFound } from "@grafctory/http";
 import type { RequestHandler } from "express";
-import { handler, storage, target } from "./index.js";
+import { handler, storage, target } from "./index.core.js";
 
 
 /**
@@ -48,7 +48,10 @@ export function deleet({ shape }: {
 
 	return handler(async (request, response) => {
 
-		const deleted = await storage(request).delete({ entry: target(request), shape });
+		const deleted = await storage(request).delete({
+			entry: target(request),
+			shape
+		});
 
 		response.status(deleted === undefined ? NotFound : NoContent).end();
 

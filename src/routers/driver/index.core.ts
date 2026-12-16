@@ -15,59 +15,39 @@
  */
 
 /**
- * Model-driven resource handlers.
+ * Request steps shared by the driver handlers.
  *
- * Serves the resources a shape describes over a Keep store, so that an Express application exposes a REST API for
- * them without writing a handler of its own: each factory answers one HTTP method on the resource the request
- * addresses, with the status codes, headers and JSON payloads a REST client expects from a linked data service.
- *
- * Failures are answered by the handlers themselves:
- *
- * - `400 Bad Request` with the error message, where the query component or the JSON body cannot be decoded
- * - `415 Unsupported Media Type` with an `Accept` header, where a body is not stated as `application/json`
- * - `422 Unprocessable Content` with the violation trace as JSON, where a template or a body fails validation against
- *   the shape, with the error message, where client criteria cannot be combined with those of the server template,
- *   or with the trace or message of the rejection, where the store rejects the request
- *
- * Any other error is passed on to the error middleware of the surrounding stack.
+ * Gives every method of a driver the same reading of a request. All methods thus agree on the store and base IRI they
+ * serve, on the resource a request addresses, and on how its JSON body is read and pinned to that resource. A wrapped
+ * handler answers the failures the driver module documents, and passes any other error on to the error middleware.
  *
  * @module
  */
 
-import { error, isString, type Optional } from "@grafctory/core";
+import { error, isObject, isString, type Optional } from "@grafctory/core";
 import type { Relay } from "@grafctory/core/relay";
 import { resolve } from "@grafctory/core/resource";
 import { type Trace, TraceError } from "@grafctory/core/trace";
 import { BadRequest, UnprocessableContent, UnsupportedMediaType } from "@grafctory/http";
 import type { Store, StoreScope } from "@grafctory/keep";
-import { decodeResource } from "@grafctory/qest/state";
+import { decodePatch, decodeResource } from "@grafctory/qest/state";
 import type { Request, RequestHandler, Response } from "express";
 import { text } from "node:stream/consumers";
-import { BaseSetting, ScopeSetting, StoreSetting } from "../../../index.core.js";
+import { BaseSetting, ScopeSetting, StoreSetting } from "../../index.core.js";
 
 
 /**
- * The media type request and response bodies are exchanged in.
+ * The media type request and response bodies are exchanged in, and the only patch format drivers accept.
  */
-const JSONType = "application/json";
+export const JSONType = "application/json";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * A request failure answered by the handler itself rather than by the surrounding stack.
+ * A hook preparing the decoded JSON body of a request before it is validated.
  */
-class Rejection extends Error {
-
-	constructor(
-		readonly status: number,
-		readonly body?: unknown,
-		readonly headers: Readonly<Record<string, string>> = {}
-	) {
-		super(`rejected request <${status}>`);
-	}
-
-}
+export type Decoder = (state: unknown, request: Request) => unknown | Promise<unknown>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -83,17 +63,6 @@ export function handler(serve: (request: Request, response: Response) => Promise
 				: cause instanceof RangeError ? reply(response, UnprocessableContent, cause.message)
 					: next(cause)
 	);
-
-}
-
-/**
- * Answers a request with a status, an optional JSON body and optional headers.
- */
-function reply(response: Response, status: number, body?: unknown, headers: Readonly<Record<string, string>> = {}) {
-
-	return body === undefined
-		? response.status(status).set(headers).end()
-		: response.status(status).set(headers).json(body);
 
 }
 
@@ -151,12 +120,33 @@ export function target(request: Request): string {
  * Reads the JSON body of a request, reusing one already parsed by an upstream middleware, with its root-relative
  * IRIs resolved against the {@link base} of the request, so that hooks and validation only ever see absolute IRIs.
  */
-export async function body(request: Request): Promise<unknown> {
+export async function body(request: Request, decode?: Decoder): Promise<unknown> {
 
-	return !request.is(JSONType) ? Promise.reject(new Rejection(UnsupportedMediaType, undefined, { Accept: JSONType }))
-		: (request.body !== undefined ? Promise.resolve(JSON.stringify(request.body)) : text(request))
-			.then(json => decodeResource(json, { base: base(request), lenient: true }))
-			.catch(cause => Promise.reject(new Rejection(BadRequest, message(cause))));
+	return read(request, decodeResource, "Accept", decode);
+
+}
+
+/**
+ * Reads the JSON body of a `PATCH` request as a patch, as {@link body} reads a resource. Unlike a resource, a patch
+ * keeps the members it sets to `null`, since they mark the stored members to delete.
+ */
+export async function delta(request: Request, decode?: Decoder): Promise<unknown> {
+
+	return read(request, decodePatch, "Accept-Patch", decode);
+
+}
+
+/**
+ * Pins a body to the resource a request addresses, so that a client cannot redirect a write elsewhere. A body stating
+ * no identifier is completed with the request target, and one naming another resource is rejected.
+ *
+ * @throws {@link !RangeError | RangeError} Where the body names a resource other than the request target
+ */
+export function pin(state: unknown, id: Optional<string>, entry: string): unknown {
+
+	return !isObject(state) || id === undefined || state[id] === entry ? state
+		: !(id in state) ? { ...state, [id]: entry }
+			: error(new RangeError(`mismatched resource identifier <${String(state[id])}>`));
 
 }
 
@@ -182,6 +172,60 @@ export function checked<T>(relay: Relay<{ readonly value: T, readonly trace: Opt
 		value: value => value,
 		trace: trace => error(new Rejection(UnprocessableContent, trace))
 	});
+
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * A request failure answered by the handler itself rather than by the surrounding stack.
+ */
+class Rejection extends Error {
+
+	constructor(
+		readonly status: number,
+		readonly body?: unknown,
+		readonly headers: Readonly<Record<string, string>> = {}
+	) {
+
+		super(`rejected request <${status}>`);
+
+	}
+
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * Answers a request with a status, an optional JSON body and optional headers.
+ */
+function reply(response: Response, status: number, body?: unknown, headers: Readonly<Record<string, string>> = {}) {
+
+	return body === undefined
+		? response.status(status).set(headers).end()
+		: response.status(status).set(headers).json(body);
+
+}
+
+/**
+ * Reads the JSON body of a request through a parser, then through the decoding hook. A body not stated as JSON is
+ * rejected with a `415 Unsupported Media Type` response. The response names the accepted media type in the given
+ * header, so that the client learns which format to send instead, and an unparsable body is rejected with a `400`.
+ */
+async function read(
+	request: Request,
+	parse: (json: string, opts: { readonly base: string, readonly lenient: boolean }) => unknown,
+	header: string,
+	decode: Decoder = state => state
+): Promise<unknown> {
+
+	return !request.is(JSONType) ? Promise.reject(new Rejection(UnsupportedMediaType, undefined, { [header]: JSONType }))
+		: (request.body !== undefined ? Promise.resolve(JSON.stringify(request.body)) : text(request))
+			.then(json => parse(json, { base: base(request), lenient: true }))
+			.catch(cause => Promise.reject(new Rejection(BadRequest, message(cause))))
+			.then(state => decode(state, request));
 
 }
 

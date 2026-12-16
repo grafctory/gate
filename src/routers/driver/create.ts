@@ -22,14 +22,15 @@
 
 import { validate } from "@grafctory/blue";
 import { getShapeTarget } from "@grafctory/blue/reference";
-import { getShapeId, getShapeProperties, type ResourceShape } from "@grafctory/blue/resource";
+import { getShapeId, type ResourceShape } from "@grafctory/blue/resource";
 import { blueprint } from "@grafctory/blue/value";
-import { error, isObject, isString, type Lazy, type Optional } from "@grafctory/core";
+import { isObject, isString, type Lazy, type Optional } from "@grafctory/core";
 import { internalize } from "@grafctory/core/resource";
 import { Conflict, Created } from "@grafctory/http";
-import type { Request, RequestHandler } from "express";
+import type { RequestHandler } from "express";
 import { randomUUID } from "node:crypto";
-import { base, body, checked, handler, storage, target } from "./index.js";
+import { collection } from "./_blue/collection.js";
+import { base, body, checked, type Decoder, handler, storage, target } from "./index.core.js";
 
 
 /**
@@ -56,18 +57,18 @@ import { base, body, checked, handler, storage, target } from "./index.js";
 export function create({ shape, decode }: {
 
 	readonly shape: Lazy<ResourceShape>
-	readonly decode?: (state: unknown, request: Request) => unknown | Promise<unknown>
+	readonly decode?: Decoder
 
 }): RequestHandler {
 
-	const model = { [container(shape)]: {} };
+	const model = { [collection(shape, range => getShapeTarget(range) !== undefined)]: {} };
 	const items = blueprint(shape, model);
 	const id = getShapeId(items);
 
 	return handler(async (request, response) => {
 
 		const entry = target(request);
-		const state = await body(request).then(state => decode === undefined ? state : decode(state, request));
+		const state = await body(request, decode);
 
 		// an identifier that is no string is left to validation
 
@@ -76,7 +77,12 @@ export function create({ shape, decode }: {
 			[id]: new URL(isString(state[id]) ? state[id] : slug(request.get("Slug") ?? "") ?? randomUUID(), entry).href
 		};
 
-		const created = await storage(request).create({ entry, shape, model, state: checked(validate(draft, { shape: items })) });
+		const created = await storage(request).create({
+			entry,
+			shape,
+			model,
+			state: checked(validate(draft, { shape: items }))
+		});
 
 		created === undefined
 			? response.status(Conflict).end()
@@ -113,23 +119,3 @@ export function slug(text: string): Optional<string> {
 
 }
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-/**
- * Identifies the collection a container creates its resources in: its only multi-valued member ranging over resources.
- */
-function container(shape: Lazy<ResourceShape>): string {
-
-	const collections = Object.entries(getShapeProperties(shape))
-		.filter(([, member]) => member.kind === "property"
-			&& member.range.maxCount !== 1
-			&& getShapeTarget(member.range.shape) !== undefined
-		)
-		.map(([name]) => name);
-
-	return collections.length === 1 ? collections[0]
-		: collections.length === 0 ? error<string>(new TypeError("missing collection property"))
-			: error<string>(new TypeError(`conflicting collection properties [${collections.join(", ")}]`));
-
-}

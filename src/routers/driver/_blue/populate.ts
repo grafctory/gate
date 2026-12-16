@@ -23,14 +23,12 @@
  * @module
  */
 
-import { getShapeTarget } from "@grafctory/blue/reference";
 import { getShapeProperties, type Member, type ResourceShape } from "@grafctory/blue/resource";
 import { error, type Lazy, type Optional } from "@grafctory/core";
 import {
 	isAtomic,
 	isCriteria,
 	isLocale,
-	isSelector,
 	isSlot,
 	isTemplate,
 	isUnion,
@@ -39,11 +37,9 @@ import {
 	type Slot,
 	type Template
 } from "@grafctory/qest/model";
-import { expand } from "./expand.js";
-import { narrowCriteria } from "../_qest.js";
+import { narrowCriteria } from "../_qest/index.js";
+import { expand, reached, split } from "./expand.js";
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /**
  * Populates a client template within the bounds of a server template.
@@ -95,6 +91,8 @@ export function populate(shape: Lazy<ResourceShape>, client: Template, server: T
 }
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 /**
  * Merges a client entry into the server entry bounding it.
  */
@@ -111,23 +109,11 @@ function merge(member: Optional<Member>, client: Query<Slot>, server: Query<Slot
 }
 
 /**
- * Splits an entry into its constraint and retrieval halves.
- */
-function split(query: Query<Slot>): readonly [unknown, unknown] {
-
-	return [
-		Object.fromEntries(Object.entries(query).filter(([key]) => isSelector(key))),
-		Object.fromEntries(Object.entries(query).filter(([key]) => !isSelector(key)))
-	];
-
-}
-
-/**
  * Merges the retrieval halves of a client and a server entry.
  */
 function fields(member: Optional<Member>, client: Slot, server: Slot): Slot {
 
-	const target = member?.kind === "property" ? getShapeTarget(member.range.shape) : undefined;
+	const target = reached(member);
 
 	return isAtomic(client) ? server
 		: target !== undefined && isTemplate(client) && (isAtomic(server) || isTemplate(server))
