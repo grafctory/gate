@@ -156,6 +156,9 @@ Each enabled method follows the payload conventions of [@grafctory/qest][qest-us
 Methods not enabled are answered with `405 Method Not Allowed`. Templates and request bodies are validated against the
 shape, and a violation is answered with `422 Unprocessable Content` and a trace of every violation found.
 
+The server names every resource a `POST` request creates. A body stating an identifier is answered with
+`422 Unprocessable Content`. Clients may suggest a readable name through the `Slug` header instead.
+
 A `PATCH` body changes only the members it states, and every other member of the resource keeps its stored value. Each
 stated member replaces the stored value whole, and a member set to `null` is deleted from the resource:
 

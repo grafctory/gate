@@ -988,32 +988,73 @@ describe("create()", () => {
 
 		});
 
-		it("keeps identifiers stated by the body", async () => {
+		it("leaves resources unnamed where their shape names none", async () => {
 
-			const mock = echoing();
+			const Note = resource({ text: required(string()) });
+			const Notes = resource({ id: id(), members: multiple(reference(Note)) });
 
-			const { origin } = await serve(
-				mounted(create({ shape: Products }), stub({ create: mock })),
-				"/products/",
-				json(POST, { name: "widget", id: "/products/kept" }, { Slug: "ignored" })
+			const mock = acknowledging();
+
+			await serve(
+				mounted(create({ shape: Notes }), stub({ create: mock })),
+				"/notes/",
+				json(POST, { text: "memo" }, { Slug: "ignored" })
 			);
 
-			expect(mock.mock.calls[0]?.[0]).toMatchObject({ state: { id: `${origin}/products/kept` } });
+			expect(mock.mock.calls[0]?.[0]?.state).toEqual({ text: "memo" });
 
 		});
 
-		it("reports identifiers stated by the body that are no IRI", async () => {
+		it.each<[string, unknown]>([
+			["inside the container", "/products/kept"],
+			["outside the container", "/elsewhere/x"],
+			["on another host", "https://other.example.com/x"],
+			["that are no IRI", 123]
+		])("reports identifiers stated by the body %s", async (_, identifier) => {
 
 			const mock = echoing();
 
 			const { response } = await serve(
 				mounted(create({ shape: Products }), stub({ create: mock })),
 				"/products/",
-				json(POST, { name: "widget", id: 123 }, { Slug: "ignored" })
+				json(POST, { name: "widget", id: identifier }, { Slug: "ignored" })
 			);
 
 			expect(response.status).toBe(UnprocessableContent);
 			expect(mock).not.toHaveBeenCalled();
+
+		});
+
+		it("reports identifiers stated by the decoding hook", async () => {
+
+			const mock = echoing();
+
+			const { response } = await serve(
+				mounted(create({
+					shape: Products,
+					decode: state => isObject(state) ? { ...state, id: "/products/decoded" } : state
+				}), stub({ create: mock })),
+				"/products/",
+				json(POST, { name: "widget" }, { Slug: "ignored" })
+			);
+
+			expect(response.status).toBe(UnprocessableContent);
+			expect(mock).not.toHaveBeenCalled();
+
+		});
+
+		it("quotes rejected identifiers as JSON", async () => {
+
+			const { response } = await serve(
+				mounted(create({
+					shape: Products,
+					decode: state => isObject(state) ? { ...state, id: { x: 1 } } : state
+				}), stub({ create: echoing() })),
+				"/products/",
+				json(POST, { name: "widget" }, { Slug: "ignored" })
+			);
+
+			expect(await response.json()).toBe(`unexpected resource identifier <{"x":1}>`);
 
 		});
 
@@ -1068,17 +1109,16 @@ describe("create()", () => {
 			await serve(
 				mounted(create({ shape: Items, decode }), stub({ create: mock }), base),
 				"/products/",
-				json(POST, { id: "/products/x", name: "widget", related: ["/products/1"] })
+				json(POST, { name: "widget", related: ["/products/1"] })
 			);
 
 			expect(decode.mock.calls[0]?.[0]).toEqual({
-				id: "https://data.example.com/products/x",
 				name: "widget",
 				related: ["https://data.example.com/products/1"]
 			});
 
 			expect(mock.mock.calls[0]?.[0]).toMatchObject({
-				state: { id: "https://data.example.com/products/x", related: ["https://data.example.com/products/1"] }
+				state: { related: ["https://data.example.com/products/1"] }
 			});
 
 		});
@@ -1250,6 +1290,21 @@ describe("update()", () => {
 
 		expect(response.status).toBe(UnprocessableContent);
 		expect(mock).not.toHaveBeenCalled();
+
+	});
+
+	it("quotes mismatched identifiers as JSON", async () => {
+
+		const { response } = await serve(
+			mounted(update({
+				shape: Product,
+				decode: state => isObject(state) ? { ...state, id: { x: 1 } } : state
+			}), stub({ update: acknowledging() })),
+			"/products/1",
+			json(PUT, { name: "widget" })
+		);
+
+		expect(await response.json()).toBe(`mismatched resource identifier <{"x":1}>`);
 
 	});
 

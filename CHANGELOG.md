@@ -16,6 +16,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   change some members of a resource and keep the others as stored. A member set to `null` is deleted, and `OPTIONS`
   responses name `application/json` as the accepted patch format, so clients may discover it before sending one
 
+### Changed
+
+- **Breaking**: Drivers reject a `POST` body stating an identifier with `422 Unprocessable Content`
+  ([#12](https://github.com/grafctory/gate/issues/12)), so a client can no longer place a new resource outside the
+  container it posts to. The container names every new resource, and clients suggest a readable name through the
+  `Slug` header instead
+
 ## [0.18.0](https://github.com/grafctory/gate/compare/v0.17.0...v0.18.0) - 2026-12-04
 
 ### Added

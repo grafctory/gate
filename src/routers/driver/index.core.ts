@@ -146,7 +146,7 @@ export function pin(state: unknown, id: Optional<string>, entry: string): unknow
 
 	return !isObject(state) || id === undefined || state[id] === entry ? state
 		: !(id in state) ? { ...state, [id]: entry }
-			: error(new RangeError(`mismatched resource identifier <${String(state[id])}>`));
+			: error(new RangeError(`mismatched resource identifier <${JSON.stringify(state[id])}>`));
 
 }
 

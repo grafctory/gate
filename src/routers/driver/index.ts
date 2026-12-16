@@ -84,6 +84,8 @@
  * - `422 Unprocessable Content` with the violation trace as JSON, where a template or a body fails validation against
  *   the shape or the server `scope`, with the error message, where client criteria cannot be combined with those of
  *   the server template, or with the trace or message of the rejection, where the store rejects the request
+ * - `422 Unprocessable Content` with the error message, where a body states an identifier it may not: any identifier
+ *   when creating a resource, or one naming another resource than the request target when updating or mutating it
  *
  * Any other error is passed on to the error middleware of the surrounding stack.
  *
@@ -159,15 +161,19 @@ export type Driver = RequestHandler & {
 	/**
 	 * Enables `POST`, creating a resource from the request body in the collection the resource holds.
 	 *
-	 * The body is validated against the shape of the collected resources. A body stating no identifier is named after
-	 * the `Slug` header, or given a generated name where the header is missing or holds no letter or digit.
+	 * The body is validated against the shape of the collected resources. Where that shape names its resources, the
+	 * container alone names the new one. The name comes from the `Slug` header, or is generated where the header is
+	 * missing or holds no letter or digit. A body stating an identifier is rejected, so a client cannot place the
+	 * resource elsewhere. Resources of a shape that names none are created unnamed.
 	 *
 	 * - `201 Created` with a `Location` header pointing to the new resource
 	 * - `409 Conflict` where the store refuses to create the resource, as when its identifier is taken
+	 * - `422 Unprocessable Content` where the body states an identifier
 	 *
 	 * @param hooks Write hooks
 	 * @param hooks.decode Prepares the decoded JSON body of each request before it is validated, so that defaults may
-	 *     be filled in or values derived from the request, as when stamping the resource with its author
+	 *     be filled in or values derived from the request, as when stamping the resource with its author. An identifier
+	 *     the hook states is rejected like one stated by the client, since only the container names new resources
 	 *
 	 * @returns This driver
 	 *
