@@ -18,6 +18,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Breaking**: Upgrade `@grafctory/core` to `^0.16.0`, `@grafctory/blue` to `^0.18.0`, `@grafctory/http` to `^0.10.0`,
+  `@grafctory/keep` to `^0.18.0`, `@grafctory/qest` to `^0.17.0` and `@grafctory/tape` to `^0.15.0`; projects using
+  Core, Blue, HTTP, Keep, QEST or Tape alongside this package raise their own dependencies to match, so that every
+  package shares a single copy of each. Validation failures in `422` responses carry the messages as Blue now words
+  them, so clients matching on their text update the strings they expect
 - **Breaking**: Drivers reject a `POST` body stating an identifier with `422 Unprocessable Content`
   ([#12](https://github.com/grafctory/gate/issues/12)), so a client can no longer place a new resource outside the
   container it posts to. The container names every new resource, and clients suggest a readable name through the
