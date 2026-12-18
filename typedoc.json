@@ -1,8 +1,6 @@
 {
   "tsconfig": "./tsconfig.build.json",
-  "highlightLanguages": [
-    "http"
-  ],
+  "hostedBaseUrl": "https://grafctory.github.io/gate/",
   "includeVersion": true,
   "excludeExternals": true,
   "sortEntryPoints": false,
@@ -17,17 +15,38 @@
     "*"
   ],
   "useFirstParagraphOfCommentAsSummary": true,
-  "favicon": "https://www.metreeca.com/200.svg",
-  "sourceLinkExternal": true,
-  "markdownLinkExternal": true,
+  "highlightLanguages": [
+    "http"
+  ],
   "externalSymbolLinkMappings": {
+    "global": {
+      "TypeError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/TypeError"
+    },
+    "typescript": {
+      "AbortSignal": "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal",
+      "Promise": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise"
+    },
+    "@grafctory/blue": {
+      "ResourceShape": "https://grafctory.github.io/blue/types/resource.ResourceShape.html"
+    },
     "@grafctory/core": {
       "*": "https://grafctory.github.io/core/"
     },
-    "global": {
-      "TypeError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/TypeError"
+    "@grafctory/keep": {
+      "Store": "https://grafctory.github.io/keep/interfaces/_grafctory_keep.index.Store.html",
+      "StoreScope": "https://grafctory.github.io/keep/types/_grafctory_keep.index.StoreScope.html"
+    },
+    "@grafctory/qest": {
+      "Resource": "https://grafctory.github.io/qest/types/state.Resource.html",
+      "Template": "https://grafctory.github.io/qest/types/model.Template.html"
+    },
+    "@types/express": {
+      "*": "https://expressjs.com/en/5x/api.html"
     }
   },
+  "favicon": "https://www.metreeca.com/200.svg",
+  "sourceLinkExternal": true,
+  "markdownLinkExternal": true,
   "navigationLinks": {
     "GitHub": "https://github.com/grafctory/gate"
   },
