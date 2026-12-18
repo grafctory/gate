@@ -11,6 +11,10 @@ description: Development guidelines and conventions for the @grafctory/gate pack
 - [@grafctory/qest](https://github.com/grafctory/qest) - Linked data models and query languages
 - [@grafctory/blue](https://github.com/grafctory/blue) - Model-driven linked data modeling
 - [@grafctory/keep](https://grafctory.github.io/keep/) - Model-driven linked data storage
+- [express](https://expressjs.com/) - web framework the handlers mount on, supplied by the host application as a peer
+  ([GitHub](https://github.com/expressjs/express))
+- [@types/express](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/express) - Express type
+  declarations, an optional peer
 
 # NPM Scripts
 
